@@ -16,7 +16,7 @@ Tester settings, pairings and device history survive an application restart. "Re
 
 | Setting | Default |
 |---|---|
-| Server name override | blank (pump advertises `Tidepool-Pump-Simulator`, CGM `Tidepool-CGM-Simulator`) |
+| Server name override | blank (pump advertises `Pump-Simulator`, CGM `CGM-Simulator`) |
 | Authorization Control (pump and CGM) | off, no stored pairing |
 | Pump behaviour | on |
 | Pump command response override | Normal |

@@ -7,10 +7,11 @@
 //
 
 import Foundation
-import ContinuousGlucoseMonitorServiceKit
 
 struct CGMConstants {
-    static let serverName: String = MockCGMSensor.defaultAdvertisedName
+    /// Kept short: flags, two 16-bit service UUIDs and the name must fit in the 31-byte advertising packet,
+    /// or the name moves to the scan response and a collector can see the device without it.
+    static let serverName: String = "CGM-Simulator"
     /// Out-of-band confirmation number the collector uses for the ACS key exchange; matches the mock
     /// sensor's default so the two-device test needs no entry.
     static let oobRandomNumber = "42"
