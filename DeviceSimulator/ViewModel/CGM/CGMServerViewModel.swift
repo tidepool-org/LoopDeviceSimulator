@@ -212,7 +212,7 @@ class CGMServerViewModel {
         var calibrationSchedule = CalibrationScheduleOption.oncePerSession
         var warmupDuration = WarmupDurationOption.oneMinute.rawValue
         var commandResponseOverride = CGMCommandResponseOverride.normal.rawValue
-        var feature = CGMFeature.simulatorDefault
+        var feature = CGMServerViewModel.defaultFeature
         var manualSensorStatus = CGMSensorStatusAnnunciation()
         var sessionRunTime = CGMSessionRunTime(hours: 240)
         var trace = Trace.scenario(name: CGMServerViewModel.defaultScenarioName)
@@ -452,8 +452,15 @@ class CGMServerViewModel {
     /// Text field contents; only reset when the server starts or the value is applied, never by refreshes.
     var sessionRunTimeHoursEntry: String = "240"
 
+    /// The kit's sensor out of the box plus E2E-CRC, so a collector exercises the CRC path by default.
+    static let defaultFeature: CGMFeature = {
+        var feature = CGMFeature.simulatorDefault
+        feature.flags.insert(.e2eCRC)
+        return feature
+    }()
+
     // Tester settings survive a restart (power cycle, encryption toggle).
-    @ObservationIgnored private var preservedFeature: CGMFeature = .simulatorDefault
+    @ObservationIgnored private var preservedFeature: CGMFeature = CGMServerViewModel.defaultFeature
     @ObservationIgnored private var preservedManualStatus: CGMSensorStatusAnnunciation = []
     @ObservationIgnored private var preservedRunTime = CGMSessionRunTime(hours: 240)
     /// The bundled default scenario, or the kit's own trace if the bundle ever loses it.

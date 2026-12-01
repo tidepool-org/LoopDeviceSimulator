@@ -61,6 +61,8 @@ struct InsulinDeliveryPumpHUDView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        // Icon only, in the slack above the digits, so it costs no height; same spot as the CGM HUD.
+        .overlay(alignment: .topTrailing) { securityBadge }
     }
 
     private var reservoirText: String {
@@ -156,6 +158,44 @@ struct InsulinDeliveryPumpHUDView: View {
                 .font(.footnote)
                 .foregroundStyle(done ? .secondary : .primary)
         }
+    }
+
+    // MARK: Security
+
+    /// Whether a controller holds the session key: closed green lock when it does, whatever the Required toggle
+    /// says (the ACS service is always published, the toggle only gates plain access). Otherwise an open lock,
+    /// orange when protection is required and nobody has paired, gray when it is not required. Tapping it
+    /// flips Required on the pump, the same toggle as on the configuration page.
+    private var securityBadge: some View {
+        Button {
+            viewModel.isAuthorizationControlEnabled.toggle()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: securitySymbol)
+                    .font(.title3.weight(.semibold))
+                Text(viewModel.isAuthorizationControlEnabled ? "required" : "optional")
+                    .font(.caption2)
+                // The OOB number a controller enters, visible without scrolling to the key row below.
+                Text("key \(viewModel.oobRandomNumberString)")
+                    .font(.caption2.weight(.semibold).monospaced())
+            }
+            .foregroundStyle(securityTint)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .background(securityTint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(securityLabel)
+        .accessibilityHint("Toggles whether the pump requires Authorization Control")
+    }
+
+    private var securitySymbol: String {
+        viewModel.isSecurityEstablished ? "lock.fill" : "lock.open.fill"
+    }
+
+    private var securityLabel: String {
+        if viewModel.isSecurityEstablished { return "Secure session established" }
+        return viewModel.isAuthorizationControlEnabled ? "Secure session required, not established" : "Secure session not established"
     }
 
     private var securityChipValue: String {

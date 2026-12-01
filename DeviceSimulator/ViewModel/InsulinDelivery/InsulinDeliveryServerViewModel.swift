@@ -28,8 +28,9 @@ class InsulinDeliveryServerViewModel {
         static let defaults = Settings()
     }
 
-    /// What the kit's pump advertises out of the box: basal, absolute temp basal, fast bolus with activation type.
-    static let defaultFeatureFlags: IDFeatureFlag = [.supportedBasalRate, .supportedTBRAbsolute, .supportedBolusFast, .supportedBolusActivationType]
+    /// The kit's pump out of the box (basal, absolute temp basal, fast bolus with activation type) plus E2E
+    /// protection, so a controller exercises the CRC and counter path by default.
+    static let defaultFeatureFlags: IDFeatureFlag = [.supportedE2EProtection, .supportedBasalRate, .supportedTBRAbsolute, .supportedBolusFast, .supportedBolusActivationType]
 
     // MARK: - Tester settings
 

@@ -22,7 +22,7 @@ Tester settings, pairings and device history survive an application restart. "Re
 | Pump command response override | Normal |
 | Pump server busy, procedure in progress, out-of-range schedule, ready to disconnect | off (session stimuli, cleared whenever the server stops, not kept across relaunch) |
 | Pump device bolus entry | 1.0 U |
-| Pump Feature flags | Basal Rate, TBR Absolute, Bolus Fast, Bolus Activation Type (E2E Protection off) |
+| Pump Feature flags | E2E Protection, Basal Rate, TBR Absolute, Bolus Fast, Bolus Activation Type |
 | Pump history | the kit's sample history |
 | Pump state (reservoir, basal profile, therapy and operational state, delivery totals) | a fresh pump; otherwise it survives power off and relaunch, with a bolus or temp basal running at power-off recorded as aborted |
 | CGM encrypted link | off |
@@ -38,5 +38,5 @@ Tester settings, pairings and device history survive an application restart. "Re
 | CGM sensor range | 40 to 400 mg/dL |
 | CGM session run time | 240 h |
 | CGM clock offset | 0 min |
-| CGM feature, manual status bits | the kit defaults, none set |
+| CGM feature, manual status bits | the kit defaults plus E2E-CRC, none set |
 | CGM measurement database | empty |
