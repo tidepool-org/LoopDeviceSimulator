@@ -574,13 +574,13 @@ class CGMServerViewModel {
 
         settingsStore.forget(.cgmServer)
         securityStore.forget(.cgmServer)
-        securityStore.setAuthorizationControlEnabled(false, for: .cgmServer)
+        securityStore.setAuthorizationControlEnabled(true, for: .cgmServer)
         historyStore.forget(.cgmServer)
 
         apply(.defaults)
         isMirroring = true
         isResetting = true
-        isAuthorizationControlEnabled = false
+        isAuthorizationControlEnabled = true   // a reset sensor still protects itself, like a new one out of the box
         integrityFault = .none
         isSensorPoweredOn = true
         isResetting = false
@@ -1300,7 +1300,8 @@ extension CGMServerViewModel: MockCGMSensorDelegate {
         }
         isAuthorizationControlEnabled = sensor.isAuthorizationControlEnabled
         commandResponseOverride = sensor.commandResponseOverride
-        isSecurityEstablished = sensor.isSecurityEstablished
+        // A session needs a key: the kit's invalidateKey clears the key before the flag and notifies in between.
+        isSecurityEstablished = sensor.isSecurityEstablished && sensor.sharedKeyData != nil
         oobRandomNumberString = String(data: sensor.securityManager.configuration.oobRandomNumber, encoding: .utf8) ?? ""
         persistSecurity(from: sensor)
         persistHistory(from: sensor)

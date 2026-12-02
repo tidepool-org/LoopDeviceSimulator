@@ -104,8 +104,9 @@ final class SecurityStateStore {
 
     // MARK: - Authorization Control gate (servers)
 
+    /// Required until the tester says otherwise: a fresh install starts the same way Reset to Defaults leaves it.
     func isAuthorizationControlEnabled(for owner: Owner) -> Bool {
-        defaults.bool(forKey: authorizationControlKey(owner))
+        defaults.object(forKey: authorizationControlKey(owner)) as? Bool ?? true
     }
 
     func setAuthorizationControlEnabled(_ enabled: Bool, for owner: Owner) {

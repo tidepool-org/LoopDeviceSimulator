@@ -17,7 +17,7 @@ Tester settings, pairings and device history survive an application restart. "Re
 | Setting | Default |
 |---|---|
 | Server name override | blank (pump advertises `Pump-Simulator`, CGM `CGM-Simulator`) |
-| Authorization Control (pump and CGM) | off, no stored pairing |
+| Authorization Control (pump and CGM) | required, no stored pairing |
 | Pump behaviour | on |
 | Pump command response override | Normal |
 | Pump server busy, procedure in progress, out-of-range schedule, ready to disconnect | off (session stimuli, cleared whenever the server stops, not kept across relaunch) |
