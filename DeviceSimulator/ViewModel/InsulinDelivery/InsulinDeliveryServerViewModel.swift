@@ -28,8 +28,9 @@ class InsulinDeliveryServerViewModel {
         static let defaults = Settings()
     }
 
-    /// What the kit's pump advertises out of the box: basal, absolute temp basal, fast bolus with activation type.
-    static let defaultFeatureFlags: IDFeatureFlag = [.supportedBasalRate, .supportedTBRAbsolute, .supportedBolusFast, .supportedBolusActivationType]
+    /// The kit's pump out of the box (basal, absolute temp basal, fast bolus with activation type) plus E2E
+    /// protection, so a controller exercises the CRC and counter path by default.
+    static let defaultFeatureFlags: IDFeatureFlag = [.supportedE2EProtection, .supportedBasalRate, .supportedTBRAbsolute, .supportedBolusFast, .supportedBolusActivationType]
 
     // MARK: - Tester settings
 
@@ -269,14 +270,14 @@ class InsulinDeliveryServerViewModel {
 
         settingsStore.forget(.pumpServer)
         securityStore.forget(.pumpServer)
-        securityStore.setAuthorizationControlEnabled(false, for: .pumpServer)
+        securityStore.setAuthorizationControlEnabled(true, for: .pumpServer)
         historyStore.forget(.pumpServer)
         pumpStateStore.forget()
 
         apply(.defaults)
         isMirroring = true
         isResetting = true
-        isAuthorizationControlEnabled = false
+        isAuthorizationControlEnabled = true   // a reset pump still protects itself, like a new one out of the box
         isPumpPoweredOn = true
         isResetting = false
         isMirroring = false
@@ -619,7 +620,8 @@ extension InsulinDeliveryServerViewModel: MockInsulinDeliveryPumpDelegate {
         operationalStateString = String(describing: pump.operationalState)
         isPumpBehaviourEnabled = pump.isPumpBehaviourEnabled
         isAuthorizationControlEnabled = pump.isAuthorizationControlEnabled
-        isSecurityEstablished = pump.authorizationStatusCharacteristic.isSecurityEstablished
+        // A session needs a key: the kit's invalidateKey clears the key before the flag and notifies in between.
+        isSecurityEstablished = pump.authorizationStatusCharacteristic.isSecurityEstablished && pump.sharedKeyData != nil
         persistSecurity(from: pump)
         persistHistory(from: pump)
         let formatter = NumberFormatter()

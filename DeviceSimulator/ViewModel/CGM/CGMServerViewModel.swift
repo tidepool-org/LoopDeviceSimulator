@@ -212,7 +212,7 @@ class CGMServerViewModel {
         var calibrationSchedule = CalibrationScheduleOption.oncePerSession
         var warmupDuration = WarmupDurationOption.oneMinute.rawValue
         var commandResponseOverride = CGMCommandResponseOverride.normal.rawValue
-        var feature = CGMFeature.simulatorDefault
+        var feature = CGMServerViewModel.defaultFeature
         var manualSensorStatus = CGMSensorStatusAnnunciation()
         var sessionRunTime = CGMSessionRunTime(hours: 240)
         var trace = Trace.scenario(name: CGMServerViewModel.defaultScenarioName)
@@ -452,8 +452,15 @@ class CGMServerViewModel {
     /// Text field contents; only reset when the server starts or the value is applied, never by refreshes.
     var sessionRunTimeHoursEntry: String = "240"
 
+    /// The kit's sensor out of the box plus E2E-CRC, so a collector exercises the CRC path by default.
+    static let defaultFeature: CGMFeature = {
+        var feature = CGMFeature.simulatorDefault
+        feature.flags.insert(.e2eCRC)
+        return feature
+    }()
+
     // Tester settings survive a restart (power cycle, encryption toggle).
-    @ObservationIgnored private var preservedFeature: CGMFeature = .simulatorDefault
+    @ObservationIgnored private var preservedFeature: CGMFeature = CGMServerViewModel.defaultFeature
     @ObservationIgnored private var preservedManualStatus: CGMSensorStatusAnnunciation = []
     @ObservationIgnored private var preservedRunTime = CGMSessionRunTime(hours: 240)
     /// The bundled default scenario, or the kit's own trace if the bundle ever loses it.
@@ -567,13 +574,13 @@ class CGMServerViewModel {
 
         settingsStore.forget(.cgmServer)
         securityStore.forget(.cgmServer)
-        securityStore.setAuthorizationControlEnabled(false, for: .cgmServer)
+        securityStore.setAuthorizationControlEnabled(true, for: .cgmServer)
         historyStore.forget(.cgmServer)
 
         apply(.defaults)
         isMirroring = true
         isResetting = true
-        isAuthorizationControlEnabled = false
+        isAuthorizationControlEnabled = true   // a reset sensor still protects itself, like a new one out of the box
         integrityFault = .none
         isSensorPoweredOn = true
         isResetting = false
@@ -1293,7 +1300,8 @@ extension CGMServerViewModel: MockCGMSensorDelegate {
         }
         isAuthorizationControlEnabled = sensor.isAuthorizationControlEnabled
         commandResponseOverride = sensor.commandResponseOverride
-        isSecurityEstablished = sensor.isSecurityEstablished
+        // A session needs a key: the kit's invalidateKey clears the key before the flag and notifies in between.
+        isSecurityEstablished = sensor.isSecurityEstablished && sensor.sharedKeyData != nil
         oobRandomNumberString = String(data: sensor.securityManager.configuration.oobRandomNumber, encoding: .utf8) ?? ""
         persistSecurity(from: sensor)
         persistHistory(from: sensor)

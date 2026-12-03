@@ -11,7 +11,7 @@ import CoreBluetooth
 import InsulinDeliveryServiceKit
 
 struct InsulinDeliveryConstants {
-    static let serverName: String = "Tidepool-Pump-Simulator"
+    static let serverName: String = "Pump-Simulator"
 }
 
 // MARK: - bit flags
