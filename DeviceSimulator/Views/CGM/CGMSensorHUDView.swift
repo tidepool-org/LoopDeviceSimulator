@@ -33,7 +33,12 @@ struct CGMSensorHUDView: View {
             glucoseHeadline
             statusChips
             quickSettings
-            responseOverrideSetting
+            // Equal heights: the chips stretch to the row and the row sticks to its tallest chip.
+            HStack(spacing: 10) {
+                backfillSetting
+                responseOverrideSetting
+            }
+            .fixedSize(horizontal: false, vertical: true)
             sparkline
                 .layoutPriority(1)   // sized before the spacer, so it reaches 110 pt whenever there is room
             quickActions
@@ -295,6 +300,28 @@ struct CGMSensorHUDView: View {
                 }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Shows how much history the record database covers; a tap tops it up to 1, 3 or 24 h from the selected
+    /// glucose source. Spans already covered are greyed out, since a backfill only ever adds.
+    private var backfillSetting: some View {
+        settingMenu("Stored History") {
+            Menu {
+                ForEach(BackfillDurationOption.hudOptions, id: \.self) { option in
+                    Button("Backfill to \(option.description)") { viewModel.backfill(toCover: option) }
+                        .disabled(option.rawValue <= viewModel.storedRecordSpan)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(viewModel.storedHistoryString)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
+            }
+            .disabled(!viewModel.isSessionRunning || viewModel.isFailed)
+        }
+        .accessibilityHint("Backfills the record database to 1, 3 or 24 hours of history")
     }
 
     /// Replaces the sensor's answer to every collector command until set back to Normal; orange while it is on,
@@ -311,9 +338,9 @@ struct CGMSensorHUDView: View {
             }
             .pickerStyle(.menu)
             .labelsHidden()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
         .background(
@@ -330,9 +357,10 @@ struct CGMSensorHUDView: View {
             picker()
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Stretches to the row's tallest chip; the slack goes to the control, so labels stay level.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -340,34 +368,44 @@ struct CGMSensorHUDView: View {
 
     // MARK: Sparkline
 
+    /// The last hour on a clock axis with a rule for now at the right edge, so a backfill reads as the past it
+    /// is; on a session-minute axis every point leapt forward whenever a backfill moved the start back. No
+    /// title or axis titles: the headline gives the unit, and the room goes to the plot. A young session
+    /// only has points near the rule, which reads as "early", not as a glitch.
     private var sparkline: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Last 60 minutes")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            // Always a fixed hour of session time: anchored at 0–60 min until the session is an hour old,
-            // then sliding with the Time Offset. A sparse chart reads as "early", not as a glitch.
-            Chart(viewModel.recentReadings.filter { $0.glucose.isFinite }) { point in
-                LineMark(x: .value("Offset", point.timeOffset), y: .value("mg/dL", point.glucose))
+        Chart {
+            ForEach(viewModel.recentReadings.filter { $0.glucose.isFinite }) { point in
+                LineMark(x: .value("Time", point.date), y: .value("mg/dL", point.glucose))
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Offset", point.timeOffset), y: .value("mg/dL", point.glucose))
+                PointMark(x: .value("Time", point.date), y: .value("mg/dL", point.glucose))
                     .symbolSize(18)
             }
-            .chartXScale(domain: chartWindow)
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartXAxisLabel("minutes since session start", alignment: .trailing)
-            .chartYAxisLabel("mg/dL")
-            // ViewThatFits judges the ideal size, so the ideal is the compact 70 pt; once the one-screen
-            // layout is chosen the chart grows to 110 pt when there is room.
-            .frame(minHeight: 70, idealHeight: 70, maxHeight: 110)
+            RuleMark(x: .value("Now", viewModel.chartNow))
+                .foregroundStyle(.secondary)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                .annotation(position: .leading, alignment: .top, spacing: 3) {
+                    Text("now")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
         }
-        .padding()
+        // A minute of margin past now keeps the rule clear of the plot edge.
+        .chartXScale(domain: viewModel.chartNow.addingTimeInterval(-TimeInterval(CGMServerViewModel.chartWindowMinutes) * 60)...viewModel.chartNow.addingTimeInterval(60))
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.hour().minute())
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+        // ViewThatFits judges the ideal size, so the ideal is the compact 110 pt (the old chip height with
+        // its title and padding folded into the plot); once the one-screen layout is chosen the chart grows
+        // to 150 pt when there is room.
+        .frame(minHeight: 110, idealHeight: 110, maxHeight: 150)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private var chartWindow: ClosedRange<Int> {
-        let end = max(viewModel.timeOffsetMinutes, CGMServerViewModel.chartWindowMinutes)
-        return (end - CGMServerViewModel.chartWindowMinutes)...end
     }
 
     // MARK: Actions

@@ -105,7 +105,7 @@ struct CGMServerView: View {
 
     /// The measurement database behind RACP: every reading of the session, kept while the collector is away.
     private var recordsCard: some View {
-        RoundedCard(title: "Stored Records", footer: "Every measurement is stored for RACP reports until the capacity is reached (oldest dropped first); a new session clears the database per CGMS §3.4.5. Backfill pretends the sensor ran unattended for the chosen span: one record per measurement interval from the selected glucose source is stored silently and the session start moves back by that span, so a collector can fetch them through RACP. Records per Notification packs several records into one notification during a report.") {
+        RoundedCard(title: "Stored Records", footer: "Every measurement is stored for RACP reports until the capacity is reached (oldest dropped first); a new session clears the database per CGMS §3.4.5. Backfill prepends the chosen span of history: one record per measurement interval from the selected glucose source is stored silently before the oldest stored record (or before now when nothing is stored), and the session start moves back as far as they need, so a collector can fetch them through RACP without any moment having two readings. Records per Notification packs several records into one notification during a report.") {
             RoundedCardValueRow(label: "Stored Records", value: "\(viewModel.storedRecordCount) of \(viewModel.recordCapacityEntry)")
             numberRow("Capacity", text: $viewModel.recordCapacityEntry)
             HStack {
@@ -423,7 +423,10 @@ struct CGMServerView_Previews: PreviewProvider {
         viewModel.lastGlucose = 128
         viewModel.lastTrend = 0.6
         viewModel.recentReadings = stride(from: 0, through: 20, by: 5).enumerated().map { index, offset in
-            CGMReadingPoint(id: index, timeOffset: offset, glucose: 112 + Double(offset) * 0.8)
+            CGMReadingPoint(id: index,
+                            timeOffset: offset,
+                            date: viewModel.chartNow.addingTimeInterval(TimeInterval(offset - 23) * 60),
+                            glucose: 112 + Double(offset) * 0.8)
         }
         viewModel.nextMeasurementDate = Date().addingTimeInterval(137)
         viewModel.isAuthorizationControlEnabled = true   // so the HUD's lock badge renders its established state
