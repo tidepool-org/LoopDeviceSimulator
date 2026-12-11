@@ -182,7 +182,7 @@ struct CGMSensorHUDView: View {
                 chip("Offset", viewModel.timeOffsetString.isEmpty ? "—" : viewModel.timeOffsetString, tint: .gray)
             }
             chipRow {
-                chip("Calibration", calibrationChipValue, tint: viewModel.calibrationStatusString == "none" ? .gray : .yellow)
+                calibrationChip
                 chip("Collectors", "\(viewModel.numberOfSubscribedDevices)", tint: viewModel.numberOfSubscribedDevices > 0 ? .blue : .gray)
                 chip("Secure", securityChipValue, tint: securityTint)
             }
@@ -222,9 +222,29 @@ struct CGMSensorHUDView: View {
         viewModel.activeStatusBitNames.filter { !Self.bitsShownAsChips.contains($0) }
     }
 
+    /// Tapping cycles recommended → required → calibrated, so a tester can ask Loop for a calibration on
+    /// demand. Only meaningful while the Feature advertises calibration.
+    private var calibrationChip: some View {
+        Button(action: viewModel.cycleCalibrationStatus) {
+            chip("Calibration", calibrationChipValue, tint: calibrationTint)
+        }
+        .buttonStyle(.plain)
+        .disabled(!viewModel.featureFlags.contains(.calibration))
+        .accessibilityLabel("Calibration \(calibrationChipValue)")
+        .accessibilityHint("Cycles the calibration state between recommended, required and calibrated")
+    }
+
     /// "Calibration Recommended" wrapped to two lines under a chip already labelled Calibration.
     private var calibrationChipValue: String {
         viewModel.calibrationStatusString.replacingOccurrences(of: "Calibration ", with: "").lowercased()
+    }
+
+    private var calibrationTint: Color {
+        switch viewModel.calibrationStatusString {
+        case "none": return .gray
+        case "calibrated": return .green
+        default: return .yellow
+        }
     }
 
     private var conditionTint: Color {

@@ -753,6 +753,20 @@ class CGMServerViewModel {
         sensor?.calibrationStore.removeAll()
     }
 
+    /// The HUD chip's tap: recommended → required → calibrated → recommended, overriding the schedule until
+    /// the collector calibrates or a session starts.
+    func cycleCalibrationStatus() {
+        guard let sensor else { return }
+        let next: CGMSensorStatusAnnunciation
+        switch sensor.calibrationStatus {
+        case .calibrationRecommended: next = .calibrationRequired
+        case .calibrationRequired: next = []
+        default: next = .calibrationRecommended
+        }
+        stimulus("Calibration → \(next.isEmpty ? "calibrated" : String(describing: next))")
+        sensor.calibrationStatusOverride = next
+    }
+
     /// Puts the alert levels back to the sensor defaults, e.g. after a tester drove them somewhere odd.
     func resetAlertLevels() {
         stimulus("Reset Alert Levels")
@@ -1294,7 +1308,15 @@ extension CGMServerViewModel: MockCGMSensorDelegate {
         alertStatusString = sensor.alertStatus.isEmpty ? "none" : String(describing: sensor.alertStatus)
         calibrationCount = sensor.calibrationStore.count
         lastCalibrationString = sensor.calibrationStore.last.map { String(describing: $0) } ?? "none"
-        calibrationStatusString = sensor.calibrationStatus.isEmpty ? "none" : String(describing: sensor.calibrationStatus)
+        // No bits reads as "calibrated" once a calibration (real or tester-overridden) has happened.
+        let calibrationStatus = sensor.calibrationStatus
+        if !calibrationStatus.isEmpty {
+            calibrationStatusString = String(describing: calibrationStatus)
+        } else if sensor.calibrationStatusOverride != nil || sensor.calibrationStore.count > 0 {
+            calibrationStatusString = "calibrated"
+        } else {
+            calibrationStatusString = "none"
+        }
         if let option = CalibrationScheduleOption(schedule: sensor.calibrationSchedule) {
             calibrationSchedule = option
         }
