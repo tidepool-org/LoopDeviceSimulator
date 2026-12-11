@@ -38,6 +38,9 @@ enum BackfillDurationOption: TimeInterval, CaseIterable, Hashable, CustomStringC
     case eightHours = 28800
     case oneDay = 86400
 
+    /// The spans offered on the HUD, where a tap tops the database up to that much history.
+    static let hudOptions: [BackfillDurationOption] = [.oneHour, .threeHours, .oneDay]
+
     var description: String {
         switch self {
         case .fifteenMinutes: return "15 min"
@@ -66,6 +69,8 @@ struct CGMReadingPoint: Identifiable, Hashable {
     /// readings share one offset and it cannot serve as the identity.
     let id: Int
     let timeOffset: Int
+    /// Session start plus the Time Offset, in device time; the chart's x axis.
+    let date: Date
     let glucose: Double
 }
 
@@ -332,6 +337,9 @@ class CGMServerViewModel {
 
     // Record database (CGMS §3.6): what the collector can backfill through RACP.
     var storedRecordCount: Int = 0
+    /// How far back stored history reaches: oldest record to now, plus the interval that record covers. What a
+    /// HUD backfill tops up.
+    var storedRecordSpan: TimeInterval = 0
     var recordCapacityEntry: String = String(CGMRecordStore.defaultCapacity)
     /// Applies at once; while powered off the next start picks it up.
     var recordsPerNotification: RecordsPerNotificationOption = .eight {
@@ -396,6 +404,9 @@ class CGMServerViewModel {
     /// Stored readings from the last hour of session time, for the HUD chart's fixed 60 min window.
     var recentReadings: [CGMReadingPoint] = []
     static let chartWindowMinutes = 60
+    /// The chart's right edge: session start plus the current Time Offset, so the newest reading sits on the
+    /// "now" rule and a stopped session freezes with its offset.
+    var chartNow = Date()
     var activeStatusBitNames: [String] = []
 
     // Mirrors of sensor state for display
@@ -753,6 +764,20 @@ class CGMServerViewModel {
         sensor?.calibrationStore.removeAll()
     }
 
+    /// The HUD chip's tap: recommended → required → calibrated → recommended, overriding the schedule until
+    /// the collector calibrates or a session starts.
+    func cycleCalibrationStatus() {
+        guard let sensor else { return }
+        let next: CGMSensorStatusAnnunciation
+        switch sensor.calibrationStatus {
+        case .calibrationRecommended: next = .calibrationRequired
+        case .calibrationRequired: next = []
+        default: next = .calibrationRecommended
+        }
+        stimulus("Calibration → \(next.isEmpty ? "calibrated" : String(describing: next))")
+        sensor.calibrationStatusOverride = next
+    }
+
     /// Puts the alert levels back to the sensor defaults, e.g. after a tester drove them somewhere odd.
     func resetAlertLevels() {
         stimulus("Reset Alert Levels")
@@ -810,7 +835,7 @@ class CGMServerViewModel {
         sensor?.recordStore.removeAll()
     }
 
-    /// Adds the selected span of history from the active glucose source, as if the collector had been away.
+    /// Prepends the selected span of history from the active glucose source, before the oldest stored record.
     func backfill() {
         guard let sensor else { return }
         guard sensor.sessionState == .running else {
@@ -820,9 +845,42 @@ class CGMServerViewModel {
         let added = sensor.backfill(duration: backfillDuration.rawValue)
         stimulus("Backfill \(backfillDuration): \(added) records added")
         recordSettingsMessage = added > 0
-            ? "Added \(added) records covering the last \(backfillDuration); time offset is now \(sensor.timeOffset) min"
+            ? "Added \(added) records before the oldest stored one; time offset is now \(sensor.timeOffset) min"
             : "Nothing added: the measurement interval is longer than \(backfillDuration)"
         mockSensorDidUpdate(sensor)
+    }
+
+    /// Tops the database up so it covers `option` of history from the active glucose source: only the span
+    /// beyond what is already stored is added, so 1 h followed by 3 h ends at 3 h, not 4. Whole intervals only,
+    /// so the session start moves back by exactly what the new records cover.
+    func backfill(toCover option: BackfillDurationOption) {
+        guard let sensor, sensor.sessionState == .running else { return }
+        let interval = sensor.measurementInterval
+        let duration = floor((option.rawValue - storedRecordSpan) / interval) * interval
+        guard duration > 0 else {
+            stimulus("Backfill to \(option): already covered")
+            return
+        }
+        let added = sensor.backfill(duration: duration)
+        stimulus("Backfill to \(option): \(added) records added")
+        mockSensorDidUpdate(sensor)
+    }
+
+    /// Oldest Time Offset to the current one, plus the interval the oldest record covers, so an hour of 5 min
+    /// records taken up to now reads as 60 min, not 55. Nothing stored is no history, however old the session.
+    private static func storedSpan(of sensor: MockCGMSensor) -> TimeInterval {
+        guard let first = sensor.recordStore.first else { return 0 }
+        return TimeInterval(max(0, Int(sensor.timeOffset) - Int(first.timeOffset))) * 60 + sensor.measurementInterval
+    }
+
+    /// The stored span for the HUD: "none", "45 min", "1 h", "1 h 5 min".
+    var storedHistoryString: String {
+        let minutes = Int(storedRecordSpan / 60)
+        guard minutes > 0 else { return "none" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        if hours == 0 { return "\(remainder) min" }
+        return remainder == 0 ? "\(hours) h" : "\(hours) h \(remainder) min"
     }
 
     /// Recreates the server only when the sensor is meant to be on; otherwise the radio stays silent.
@@ -1280,8 +1338,13 @@ extension CGMServerViewModel: MockCGMSensorDelegate {
         let windowStart = timeOffsetMinutes - Self.chartWindowMinutes
         let records = sensor.recordStore.records
         let windowIndices = records.indices.reversed().prefix { Int(records[$0].timeOffset) >= windowStart }
+        chartNow = sensor.sessionStartedAt.addingTimeInterval(TimeInterval(timeOffsetMinutes) * 60)
         recentReadings = windowIndices.reversed().map { index in
-            CGMReadingPoint(id: index, timeOffset: Int(records[index].timeOffset), glucose: records[index].glucoseConcentration)
+            let offset = Int(records[index].timeOffset)
+            return CGMReadingPoint(id: index,
+                                   timeOffset: offset,
+                                   date: sensor.sessionStartedAt.addingTimeInterval(TimeInterval(offset) * 60),
+                                   glucose: records[index].glucoseConcentration)
         }
         activeStatusBitNames = CGMSensorStatusAnnunciation.named.filter { sensor.sensorStatus.contains($0.flag) }.map(\.name)
         measurementCount = sensor.measurementCount
@@ -1290,11 +1353,20 @@ extension CGMServerViewModel: MockCGMSensorDelegate {
         manualSensorStatus = sensor.manualSensorStatus
         syncMeasurementInterval(from: sensor)
         storedRecordCount = sensor.recordStore.count
+        storedRecordSpan = Self.storedSpan(of: sensor)
         alertLevels = sensor.alertLevels
         alertStatusString = sensor.alertStatus.isEmpty ? "none" : String(describing: sensor.alertStatus)
         calibrationCount = sensor.calibrationStore.count
         lastCalibrationString = sensor.calibrationStore.last.map { String(describing: $0) } ?? "none"
-        calibrationStatusString = sensor.calibrationStatus.isEmpty ? "none" : String(describing: sensor.calibrationStatus)
+        // No bits reads as "calibrated" once a calibration (real or tester-overridden) has happened.
+        let calibrationStatus = sensor.calibrationStatus
+        if !calibrationStatus.isEmpty {
+            calibrationStatusString = String(describing: calibrationStatus)
+        } else if sensor.calibrationStatusOverride != nil || sensor.calibrationStore.count > 0 {
+            calibrationStatusString = "calibrated"
+        } else {
+            calibrationStatusString = "none"
+        }
         if let option = CalibrationScheduleOption(schedule: sensor.calibrationSchedule) {
             calibrationSchedule = option
         }
