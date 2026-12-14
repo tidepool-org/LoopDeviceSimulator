@@ -81,6 +81,8 @@ class InsulinDeliveryServerViewModel {
         didSet { if oldValue != outOfRangeSchedule { stimulus("Out of Range Schedule → \(outOfRangeSchedule ? "on" : "off")") } }
     }
     var numberOfSubscribedDevices: Int = 0
+    /// Octets per ACS segment the pump sends, sized to the controller's ATT MTU once it subscribes.
+    var secureSegmentString = GATTServer.describeSecureSegment(GATTServer.defaultSecureSegmentSize)
     var readyToDisconnect = false {
         didSet { if oldValue != readyToDisconnect { stimulus("Ready to Disconnect → \(readyToDisconnect ? "on" : "off")") } }
     }
@@ -335,6 +337,7 @@ class InsulinDeliveryServerViewModel {
         pump.featureCharacteristic.flags = featureFlags
         pump.delegate = self
         mockInsulinDeliveryPump = pump
+        applyNegotiatedSecureSegmentSize()   // a controller may still be subscribed across a replacement
         mockPumpDidUpdate(pump)
         SessionLog.shared.log(.lifecycle, "pump server started, advertising \(self.serverName ?? InsulinDeliveryConstants.serverName), simulator \(Bundle.main.fullVersionString)")
     }
@@ -506,7 +509,22 @@ extension InsulinDeliveryServerViewModel: GATTServiceDelegate {
     func centralDidSubscribe(characteristicUUID: CBUUID) {
         numberOfSubscribedDevices = server?.subscribedCentrals.count ?? 0
         SessionLog.shared.log(.connection, "central subscribed to \(characteristicUUID.uuidString) (\(numberOfSubscribedDevices) subscribed)")
+        applyNegotiatedSecureSegmentSize()
         indicatePendingStatusChangesIfNeeded(for: characteristicUUID)
+    }
+
+    /// Secure notifications are cut to what every subscribed controller can take in one ATT packet, so a history
+    /// read goes out in a few large segments rather than many 20-octet ones. The controller subscribes to the
+    /// AC Control Point before it writes anything, so the size is in place before the first secure byte, and
+    /// the Get ATT MTU answer carries it too. Back to the ACS default once nobody is subscribed.
+    private func applyNegotiatedSecureSegmentSize() {
+        guard let pump = mockInsulinDeliveryPump else { return }
+        let size = server?.negotiatedSecureSegmentSize ?? GATTServer.defaultSecureSegmentSize
+        secureSegmentString = GATTServer.describeSecureSegment(size)
+        guard pump.authorizationDataCharacteristic.maxRequestSize != size else { return }
+        pump.authorizationControlPoint.maxRequestSize = size
+        pump.authorizationDataCharacteristic.maxRequestSize = size
+        SessionLog.shared.log(.connection, "secure segments → \(secureSegmentString)")
     }
 
     /// Changes made while no controller was listening sit in the Status Changed flags; the moment a controller
@@ -539,6 +557,7 @@ extension InsulinDeliveryServerViewModel: GATTServiceDelegate {
     func centralDidUnsubscribe(characteristicUUID: CBUUID) {
         numberOfSubscribedDevices = server?.subscribedCentrals.count ?? 0
         SessionLog.shared.log(.connection, "central unsubscribed from \(characteristicUUID.uuidString) (\(numberOfSubscribedDevices) subscribed)")
+        applyNegotiatedSecureSegmentSize()
     }
 
     func isProcedureAlreadyInProgress() -> Bool {
