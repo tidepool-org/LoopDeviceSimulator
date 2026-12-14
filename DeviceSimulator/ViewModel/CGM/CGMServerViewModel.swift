@@ -239,6 +239,8 @@ class CGMServerViewModel {
     @ObservationIgnored private var sensor: MockCGMSensor?
 
     var numberOfSubscribedDevices: Int = 0
+    /// Octets per ACS segment the sensor sends, sized to the collector's ATT MTU once it subscribes.
+    var secureSegmentString = GATTServer.describeSecureSegment(GATTServer.defaultSecureSegmentSize)
     var procedureAlreadyInProgress = false {
         didSet { if oldValue != procedureAlreadyInProgress { stimulus("Procedure Already In Progress → \(procedureAlreadyInProgress ? "on" : "off")") } }
     }
@@ -652,6 +654,7 @@ class CGMServerViewModel {
         restoreHistory(on: sensor)    // before the delegate, so the restore itself is not persisted half-way
         sensor.delegate = self
         self.sensor = sensor
+        applyNegotiatedSecureSegmentSize()   // a collector may still be subscribed across a replacement
         mockSensorDidUpdate(sensor)
         sessionRunTimeHoursEntry = String(sensor.sessionRunTime.hours)
         syncGlucoseSourceEntries(from: sensor.trace)
@@ -1184,11 +1187,27 @@ extension CGMServerViewModel: GATTServiceDelegate {
     func centralDidSubscribe(characteristicUUID: CBUUID) {
         numberOfSubscribedDevices = server?.subscribedCentrals.count ?? 0
         SessionLog.shared.log(.connection, "central subscribed to \(characteristicUUID.uuidString) (\(numberOfSubscribedDevices) subscribed)")
+        applyNegotiatedSecureSegmentSize()
     }
 
     func centralDidUnsubscribe(characteristicUUID: CBUUID) {
         numberOfSubscribedDevices = server?.subscribedCentrals.count ?? 0
         SessionLog.shared.log(.connection, "central unsubscribed from \(characteristicUUID.uuidString) (\(numberOfSubscribedDevices) subscribed)")
+        applyNegotiatedSecureSegmentSize()
+    }
+
+    /// Secure notifications are cut to what every subscribed collector can take in one ATT packet, so a history
+    /// report goes out in a few large segments rather than many 20-octet ones. The collector subscribes to the
+    /// AC Control Point before it writes anything, so the size is in place before the first secure byte, and
+    /// the Get ATT MTU answer carries it too. Back to the ACS default once nobody is subscribed.
+    private func applyNegotiatedSecureSegmentSize() {
+        guard let sensor else { return }
+        let size = server?.negotiatedSecureSegmentSize ?? GATTServer.defaultSecureSegmentSize
+        secureSegmentString = GATTServer.describeSecureSegment(size)
+        guard sensor.authorizationDataCharacteristic.maxRequestSize != size else { return }
+        sensor.authorizationControlPoint.maxRequestSize = size
+        sensor.authorizationDataCharacteristic.maxRequestSize = size
+        SessionLog.shared.log(.connection, "secure segments → \(secureSegmentString)")
     }
 
     func isProcedureAlreadyInProgress() -> Bool {

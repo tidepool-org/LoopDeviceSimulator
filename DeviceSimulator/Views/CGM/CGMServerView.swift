@@ -329,6 +329,7 @@ struct CGMServerView: View {
             RoundedCardToggleRow(label: "Authorization Control (ACS) Required", enabled: $viewModel.isAuthorizationControlEnabled, toggleTintColor: .accentColor)
             RoundedCardValueRow(label: "Secure Session", value: viewModel.isSecurityEstablished ? "established" : "not established", highlightValue: viewModel.isSecurityEstablished)
             RoundedCardValueRow(label: "Sensor Key", value: viewModel.oobRandomNumberString)
+            RoundedCardValueRow(label: "Secure Segment", value: viewModel.secureSegmentString)
             Button("Forget Pairing", action: viewModel.forgetPairing)
                 .padding(.vertical, 4)
         }

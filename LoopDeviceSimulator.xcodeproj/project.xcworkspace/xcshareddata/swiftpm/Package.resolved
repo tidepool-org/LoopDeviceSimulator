@@ -7,7 +7,7 @@
       "location" : "https://github.com/tidepool-org/BluetoothCommonKit.git",
       "state" : {
         "branch" : "dev",
-        "revision" : "2c3d15c50c0d797041d13cbf9c049ffcbcb1aff9"
+        "revision" : "8366cf6a48c05c9d13044639e51b61927fea8597"
       }
     },
     {
@@ -16,7 +16,7 @@
       "location" : "https://github.com/tidepool-org/ContinuousGlucoseMonitorServiceKit.git",
       "state" : {
         "branch" : "dev",
-        "revision" : "8e81df7ba58719144c6240d3f6d6b24c902797cd"
+        "revision" : "61027eb9cb7e4292f4eecd011fdeb6731ab40c24"
       }
     },
     {
